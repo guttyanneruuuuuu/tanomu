@@ -1,81 +1,154 @@
-/* ===== VACUUM REAPER — utils.js ===== */
+/* ===== BRAIN JUICE SURGE — utils.js ===== */
 (function (global) {
   "use strict";
 
-  const U = {};
+  // ===== Math Utilities =====
+  const Utils = {
+    // Generate random number between min and max
+    random: (min, max) => Math.random() * (max - min) + min,
 
-  U.TAU = Math.PI * 2;
-  U.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-  U.lerp = (a, b, t) => a + (b - a) * t;
-  U.rand = (a, b) => a + Math.random() * (b - a);
-  U.randInt = (a, b) => Math.floor(U.rand(a, b + 1));
-  U.pick = (arr) => arr[(Math.random() * arr.length) | 0];
-  U.dist2 = (ax, ay, bx, by) => {
-    const dx = ax - bx, dy = ay - by;
-    return dx * dx + dy * dy;
-  };
-  U.dist = (ax, ay, bx, by) => Math.sqrt(U.dist2(ax, ay, bx, by));
-  U.angle = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);
-  U.angleLerp = (a, b, t) => {
-    let d = ((b - a + Math.PI) % U.TAU) - Math.PI;
-    if (d < -Math.PI) d += U.TAU;
-    return a + d * t;
-  };
-  U.norm = (x, y) => {
-    const l = Math.hypot(x, y) || 1;
-    return { x: x / l, y: y / l, len: l };
-  };
+    // Generate random integer between min and max
+    randomInt: (min, max) => Math.floor(Math.random() * (max - min + 1)) + min,
 
-  // hex -> rgba string
-  U.hexToRgba = (hex, a) => {
-    const h = hex.replace("#", "");
-    const r = parseInt(h.substring(0, 2), 16);
-    const g = parseInt(h.substring(2, 4), 16);
-    const b = parseInt(h.substring(4, 6), 16);
-    return `rgba(${r},${g},${b},${a})`;
-  };
+    // Distance between two points
+    distance: (x1, y1, x2, y2) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      return Math.sqrt(dx * dx + dy * dy);
+    },
 
-  // simple seeded-ish room code
-  U.roomCode = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let s = "";
-    for (let i = 0; i < 6; i++) s += chars[(Math.random() * chars.length) | 0];
-    return s;
-  };
+    // Angle between two points (radians)
+    angle: (x1, y1, x2, y2) => Math.atan2(y2 - y1, x2 - x1),
 
-  // shake helper container
-  U.makeShake = () => {
-    let mag = 0, t = 0;
-    return {
-      add(m) { mag = Math.max(mag, m); t = 1; },
-      update(dt) { t = Math.max(0, t - dt * 3); mag *= 0.86; },
-      get x() { return t > 0 ? (Math.random() - 0.5) * mag * 2 : 0; },
-      get y() { return t > 0 ? (Math.random() - 0.5) * mag * 2 : 0; },
-    };
-  };
+    // Normalize angle to 0-2π
+    normalizeAngle: (angle) => {
+      while (angle < 0) angle += Math.PI * 2;
+      while (angle >= Math.PI * 2) angle -= Math.PI * 2;
+      return angle;
+    },
 
-  // object pool
-  U.Pool = class {
-    constructor(factory) { this.factory = factory; this.free = []; this.active = []; }
-    get() {
-      const o = this.free.pop() || this.factory();
-      o._dead = false;
-      this.active.push(o);
-      return o;
-    }
-    reclaim() {
-      for (let i = this.active.length - 1; i >= 0; i--) {
-        if (this.active[i]._dead) {
-          this.free.push(this.active[i]);
-          this.active.splice(i, 1);
+    // Clamp value between min and max
+    clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
+
+    // Linear interpolation
+    lerp: (a, b, t) => a + (b - a) * t,
+
+    // Ease out cubic
+    easeOutCubic: (t) => 1 - Math.pow(1 - t, 3),
+
+    // Ease in out cubic
+    easeInOutCubic: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
+
+    // Generate unique ID
+    generateId: () => Math.random().toString(36).substr(2, 9),
+
+    // Check circle collision
+    circleCollision: (x1, y1, r1, x2, y2, r2) => {
+      const dist = Utils.distance(x1, y1, x2, y2);
+      return dist < r1 + r2;
+    },
+
+    // Check point in circle
+    pointInCircle: (px, py, cx, cy, r) => {
+      const dist = Utils.distance(px, py, cx, cy);
+      return dist < r;
+    },
+
+    // Get velocity components from angle and speed
+    getVelocity: (angle, speed) => ({
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+    }),
+
+    // Rotate point around center
+    rotatePoint: (x, y, cx, cy, angle) => {
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const dx = x - cx;
+      const dy = y - cy;
+      return {
+        x: cx + dx * cos - dy * sin,
+        y: cy + dx * sin + dy * cos,
+      };
+    },
+
+    // Debounce function
+    debounce: (func, wait) => {
+      let timeout;
+      return function executedFunction(...args) {
+        const later = () => {
+          clearTimeout(timeout);
+          func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+      };
+    },
+
+    // Throttle function
+    throttle: (func, limit) => {
+      let inThrottle;
+      return function (...args) {
+        if (!inThrottle) {
+          func.apply(this, args);
+          inThrottle = true;
+          setTimeout(() => (inThrottle = false), limit);
         }
+      };
+    },
+
+    // Format time (ms to MM:SS)
+    formatTime: (ms) => {
+      const totalSeconds = Math.floor(ms / 1000);
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
+      return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    },
+
+    // Local storage helpers
+    storage: {
+      set: (key, value) => {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {
+          console.warn("Storage write failed:", e);
+        }
+      },
+      get: (key, defaultValue = null) => {
+        try {
+          const item = localStorage.getItem(key);
+          return item ? JSON.parse(item) : defaultValue;
+        } catch (e) {
+          console.warn("Storage read failed:", e);
+          return defaultValue;
+        }
+      },
+      remove: (key) => {
+        try {
+          localStorage.removeItem(key);
+        } catch (e) {
+          console.warn("Storage remove failed:", e);
+        }
+      },
+    },
+
+    // Request animation frame helper
+    requestFrame: (callback) => {
+      if (typeof requestAnimationFrame !== "undefined") {
+        return requestAnimationFrame(callback);
       }
-    }
-    clear() {
-      this.free.push(...this.active);
-      this.active.length = 0;
-    }
+      return setTimeout(callback, 1000 / 60);
+    },
+
+    // Cancel animation frame helper
+    cancelFrame: (id) => {
+      if (typeof cancelAnimationFrame !== "undefined") {
+        cancelAnimationFrame(id);
+      } else {
+        clearTimeout(id);
+      }
+    },
   };
 
-  global.U = U;
+  global.Utils = Utils;
 })(window);
