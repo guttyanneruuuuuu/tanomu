@@ -1,83 +1,79 @@
-/* ===== VACUUM REAPER — net.js (P2P via PeerJS, lazy loaded) ===== */
+/* ===== BRAIN JUICE SURGE — net.js (PeerJS, deterministic-lite host authority) ===== */
 (function (global) {
   "use strict";
 
-  const PREFIX = "vacreaper-"; // namespace peer ids
+  class Net {
+    constructor() {
+      this.peer = null;
+      this.conn = null;
+      this.isHost = false;
+      this.connected = false;
+      this.onState = null;     // host->guest: full state
+      this.onInput = null;     // guest->host: input
+      this.onOpen = null;
+      this.onClose = null;
+      this.loaded = false;
+    }
 
-  let peer = null;
-  let conn = null;
-  let isHost = false;
-  let onData = null;
-  let onOpen = null;
-  let onClose = null;
-  let loaded = false;
-
-  function loadLib() {
-    return new Promise((resolve, reject) => {
-      if (global.Peer) { loaded = true; return resolve(); }
-      const s = document.createElement("script");
-      s.src = global.__PEERJS_SRC;
-      s.onload = () => { loaded = true; resolve(); };
-      s.onerror = () => reject(new Error("PeerJSの読み込みに失敗しました（オフライン？）"));
-      document.head.appendChild(s);
-    });
-  }
-
-  const Net = {
-    get isHost() { return isHost; },
-    get connected() { return conn && conn.open; },
-
-    setHandlers(handlers) {
-      onData = handlers.onData; onOpen = handlers.onOpen; onClose = handlers.onClose;
-    },
+    _load() {
+      return new Promise((res, rej) => {
+        if (global.Peer) { this.loaded = true; return res(); }
+        const s = document.createElement("script");
+        s.src = global.__PEERJS_SRC;
+        s.onload = () => { this.loaded = true; res(); };
+        s.onerror = () => rej(new Error("PeerJS load failed"));
+        document.head.appendChild(s);
+      });
+    }
 
     async host(code) {
-      await loadLib();
-      isHost = true;
-      return new Promise((resolve, reject) => {
-        peer = new global.Peer(PREFIX + code, { debug: 0 });
-        peer.on("open", () => resolve(code));
-        peer.on("error", (e) => reject(e));
-        peer.on("connection", (c) => {
-          conn = c;
-          bindConn();
+      await this._load();
+      this.isHost = true;
+      const id = "bjs-" + code;
+      this.peer = new global.Peer(id, { debug: 0 });
+      return new Promise((res, rej) => {
+        this.peer.on("open", () => res());
+        this.peer.on("error", (e) => rej(e));
+        this.peer.on("connection", (c) => {
+          this.conn = c;
+          this._wire();
         });
       });
-    },
+    }
 
     async join(code) {
-      await loadLib();
-      isHost = false;
-      return new Promise((resolve, reject) => {
-        peer = new global.Peer(PREFIX + "g-" + U.roomCode(), { debug: 0 });
-        peer.on("open", () => {
-          conn = peer.connect(PREFIX + code, { reliable: false });
-          conn.on("error", reject);
-          bindConn(resolve);
-          // timeout
-          setTimeout(() => { if (!conn.open) reject(new Error("接続できませんでした。合言葉を確認してね。")); }, 8000);
+      await this._load();
+      this.isHost = false;
+      this.peer = new global.Peer("bjsg-" + Utils.id(), { debug: 0 });
+      return new Promise((res, rej) => {
+        this.peer.on("open", () => {
+          this.conn = this.peer.connect("bjs-" + code, { reliable: false });
+          this.conn.on("open", () => { this._wire(); res(); });
+          this.conn.on("error", (e) => rej(e));
+          setTimeout(() => { if (!this.connected) rej(new Error("timeout")); }, 10000);
         });
-        peer.on("error", (e) => reject(e));
+        this.peer.on("error", (e) => rej(e));
       });
-    },
+    }
 
-    send(obj) {
-      if (conn && conn.open) {
-        try { conn.send(obj); } catch (e) {}
-      }
-    },
+    _wire() {
+      this.connected = true;
+      if (this.onOpen) this.onOpen();
+      this.conn.on("data", (d) => {
+        if (d.t === "state" && this.onState) this.onState(d.s);
+        else if (d.t === "input" && this.onInput) this.onInput(d.i);
+      });
+      this.conn.on("close", () => { this.connected = false; if (this.onClose) this.onClose(); });
+    }
+
+    sendState(s) { if (this.conn && this.connected) try { this.conn.send({ t: "state", s }); } catch (e) {} }
+    sendInput(i) { if (this.conn && this.connected) try { this.conn.send({ t: "input", i }); } catch (e) {} }
 
     close() {
-      try { if (conn) conn.close(); } catch (e) {}
-      try { if (peer) peer.destroy(); } catch (e) {}
-      conn = null; peer = null;
-    },
-  };
-
-  function bindConn(resolveOpen) {
-    conn.on("open", () => { if (onOpen) onOpen(); if (resolveOpen) resolveOpen(true); });
-    conn.on("data", (d) => { if (onData) onData(d); });
-    conn.on("close", () => { if (onClose) onClose(); });
+      try { if (this.conn) this.conn.close(); } catch (e) {}
+      try { if (this.peer) this.peer.destroy(); } catch (e) {}
+      this.connected = false;
+    }
   }
 
   global.Net = Net;

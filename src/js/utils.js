@@ -1,81 +1,40 @@
-/* ===== VACUUM REAPER — utils.js ===== */
+/* ===== BRAIN JUICE SURGE — utils.js ===== */
 (function (global) {
   "use strict";
 
-  const U = {};
-
-  U.TAU = Math.PI * 2;
-  U.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-  U.lerp = (a, b, t) => a + (b - a) * t;
-  U.rand = (a, b) => a + Math.random() * (b - a);
-  U.randInt = (a, b) => Math.floor(U.rand(a, b + 1));
-  U.pick = (arr) => arr[(Math.random() * arr.length) | 0];
-  U.dist2 = (ax, ay, bx, by) => {
-    const dx = ax - bx, dy = ay - by;
-    return dx * dx + dy * dy;
-  };
-  U.dist = (ax, ay, bx, by) => Math.sqrt(U.dist2(ax, ay, bx, by));
-  U.angle = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);
-  U.angleLerp = (a, b, t) => {
-    let d = ((b - a + Math.PI) % U.TAU) - Math.PI;
-    if (d < -Math.PI) d += U.TAU;
-    return a + d * t;
-  };
-  U.norm = (x, y) => {
-    const l = Math.hypot(x, y) || 1;
-    return { x: x / l, y: y / l, len: l };
-  };
-
-  // hex -> rgba string
-  U.hexToRgba = (hex, a) => {
-    const h = hex.replace("#", "");
-    const r = parseInt(h.substring(0, 2), 16);
-    const g = parseInt(h.substring(2, 4), 16);
-    const b = parseInt(h.substring(4, 6), 16);
-    return `rgba(${r},${g},${b},${a})`;
+  const Utils = {
+    rand(min, max) { return Math.random() * (max - min) + min; },
+    randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; },
+    clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; },
+    lerp(a, b, t) { return a + (b - a) * t; },
+    dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+    dist2(x1, y1, x2, y2) { const dx = x2 - x1, dy = y2 - y1; return dx * dx + dy * dy; },
+    angle(x1, y1, x2, y2) { return Math.atan2(y2 - y1, x2 - x1); },
+    angleDiff(a, b) {
+      let d = b - a;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    },
+    id() { return Math.random().toString(36).slice(2, 10); },
+    roomCode() {
+      const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let s = "";
+      for (let i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)];
+      return s;
+    },
+    // smooth color blend "rgba" helper
+    rgba(r, g, b, a) { return `rgba(${r|0},${g|0},${b|0},${a})`; },
+    pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; },
+    now() { return (global.performance && performance.now) ? performance.now() : Date.now(); },
   };
 
-  // simple seeded-ish room code
-  U.roomCode = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let s = "";
-    for (let i = 0; i < 6; i++) s += chars[(Math.random() * chars.length) | 0];
-    return s;
+  // Orb / projectile color palette (NON-neon, rich glassy)
+  Utils.PALETTE = {
+    white:  { core: "#ffffff", glow: "#cdd8ff", r: 205, g: 216, b: 255 },
+    fire:   { core: "#ffd27a", glow: "#ff8a3d", r: 255, g: 138, b: 61 },
+    ice:    { core: "#bfe8ff", glow: "#5ad1ff", r: 90,  g: 209, b: 255 },
   };
 
-  // shake helper container
-  U.makeShake = () => {
-    let mag = 0, t = 0;
-    return {
-      add(m) { mag = Math.max(mag, m); t = 1; },
-      update(dt) { t = Math.max(0, t - dt * 3); mag *= 0.86; },
-      get x() { return t > 0 ? (Math.random() - 0.5) * mag * 2 : 0; },
-      get y() { return t > 0 ? (Math.random() - 0.5) * mag * 2 : 0; },
-    };
-  };
-
-  // object pool
-  U.Pool = class {
-    constructor(factory) { this.factory = factory; this.free = []; this.active = []; }
-    get() {
-      const o = this.free.pop() || this.factory();
-      o._dead = false;
-      this.active.push(o);
-      return o;
-    }
-    reclaim() {
-      for (let i = this.active.length - 1; i >= 0; i--) {
-        if (this.active[i]._dead) {
-          this.free.push(this.active[i]);
-          this.active.splice(i, 1);
-        }
-      }
-    }
-    clear() {
-      this.free.push(...this.active);
-      this.active.length = 0;
-    }
-  };
-
-  global.U = U;
+  global.Utils = Utils;
 })(window);

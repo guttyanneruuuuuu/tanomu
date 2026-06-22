@@ -1,133 +1,79 @@
-/* ===== VACUUM REAPER — audio.js (procedural Web Audio SFX + ambient) ===== */
+/* ===== BRAIN JUICE SURGE — audio.js (WebAudio synth, no assets) ===== */
 (function (global) {
   "use strict";
 
   let ctx = null;
   let master = null;
-  let musicGain = null;
   let muted = false;
-  let started = false;
-  let musicTimer = null;
 
   function ensure() {
     if (ctx) return;
-    const AC = global.AudioContext || global.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0.6;
-    master.connect(ctx.destination);
-    musicGain = ctx.createGain();
-    musicGain.gain.value = 0.18;
-    musicGain.connect(master);
+    try {
+      ctx = new (global.AudioContext || global.webkitAudioContext)();
+      master = ctx.createGain();
+      master.gain.value = 0.35;
+      master.connect(ctx.destination);
+    } catch (e) { ctx = null; }
   }
 
-  function resume() {
-    ensure();
-    if (ctx && ctx.state === "suspended") ctx.resume();
-    started = true;
-  }
+  function resume() { if (ctx && ctx.state === "suspended") ctx.resume(); }
 
-  function now() { return ctx ? ctx.currentTime : 0; }
-
-  function tone(opts) {
+  function tone(freq, dur, type, vol, slideTo) {
     if (!ctx || muted) return;
+    const t = ctx.currentTime;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.type = opts.type || "sine";
-    o.frequency.setValueAtTime(opts.f0, now());
-    if (opts.f1 != null) o.frequency.exponentialRampToValueAtTime(Math.max(1, opts.f1), now() + opts.dur);
-    const peak = opts.gain != null ? opts.gain : 0.3;
-    g.gain.setValueAtTime(0.0001, now());
-    g.gain.exponentialRampToValueAtTime(peak, now() + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, now() + opts.dur);
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol || 0.3, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(master);
-    o.start(); o.stop(now() + opts.dur + 0.02);
+    o.start(t); o.stop(t + dur + 0.02);
   }
 
-  function noise(dur, gain, filterFreq, type) {
+  function noise(dur, vol, filterFreq) {
     if (!ctx || muted) return;
+    const t = ctx.currentTime;
     const n = Math.floor(ctx.sampleRate * dur);
     const buf = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const filt = ctx.createBiquadFilter();
-    filt.type = type || "lowpass";
-    filt.frequency.value = filterFreq || 1200;
-    const g = ctx.createGain();
-    g.gain.value = gain != null ? gain : 0.25;
-    src.connect(filt); filt.connect(g); g.connect(master);
-    src.start();
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = filterFreq || 1200;
+    const g = ctx.createGain(); g.gain.value = vol || 0.2;
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t);
   }
 
-  const Audio = {
-    init() { ensure(); },
+  const Sfx = {
+    init: ensure,
     resume,
+    toggleMute() { muted = !muted; return muted; },
     isMuted() { return muted; },
-    toggleMute() {
-      muted = !muted;
-      if (master) master.gain.value = muted ? 0 : 0.6;
-      return muted;
+    suckTick() { tone(Utils.rand(420, 520), 0.05, "triangle", 0.06, 700); },
+    charge(level) { tone(300 + level * 28, 0.06, "sawtooth", 0.05, 360 + level * 30); },
+    fire(count) {
+      noise(0.18, 0.22, 2200);
+      tone(220, 0.22, "sawtooth", 0.18, 80);
+      if (count > 6) tone(140, 0.28, "square", 0.12, 60);
     },
-
-    // SFX
-    suckStart() { tone({ type: "sawtooth", f0: 90, f1: 220, dur: 0.25, gain: 0.12 }); },
-    pickup(layer) {
-      const map = { debris: 520, core: 760, enemy: 320 };
-      tone({ type: "triangle", f0: map[layer] || 520, f1: (map[layer] || 520) * 1.5, dur: 0.08, gain: 0.18 });
+    burst() { tone(660, 0.12, "square", 0.12, 320); },
+    hit() { noise(0.12, 0.28, 900); tone(160, 0.14, "sawtooth", 0.2, 60); },
+    bounce() { tone(Utils.rand(500, 700), 0.05, "sine", 0.05, 300); },
+    combo(n) { tone(523 + n * 40, 0.1, "triangle", 0.18, 880); },
+    overdrive() {
+      noise(0.5, 0.3, 600);
+      tone(80, 0.6, "sawtooth", 0.25, 320);
+      tone(160, 0.6, "square", 0.15, 640);
     },
-    fire(power) {
-      tone({ type: "sawtooth", f0: 280 + power * 60, f1: 120, dur: 0.18, gain: 0.22 });
-      noise(0.12, 0.18, 2200, "bandpass");
-    },
-    burst() { tone({ type: "square", f0: 660, f1: 330, dur: 0.07, gain: 0.14 }); },
-    hit() { noise(0.16, 0.3, 900); tone({ type: "sine", f0: 180, f1: 60, dur: 0.18, gain: 0.2 }); },
-    bigHit() { noise(0.4, 0.45, 600); tone({ type: "sawtooth", f0: 140, f1: 40, dur: 0.5, gain: 0.3 }); },
-    bounce() { tone({ type: "sine", f0: 440, f1: 660, dur: 0.05, gain: 0.08 }); },
-    combo(n) { tone({ type: "triangle", f0: 500 + n * 80, f1: (500 + n * 80) * 1.2, dur: 0.1, gain: 0.16 }); },
-    charge() { tone({ type: "sine", f0: 200, f1: 900, dur: 0.6, gain: 0.2 }); },
-    blackout() {
-      noise(0.8, 0.5, 300);
-      tone({ type: "sawtooth", f0: 60, f1: 30, dur: 1.0, gain: 0.35 });
-      tone({ type: "sine", f0: 880, f1: 110, dur: 0.9, gain: 0.18 });
-    },
-    blackoutBoom() {
-      noise(1.0, 0.6, 800);
-      tone({ type: "sawtooth", f0: 200, f1: 30, dur: 1.0, gain: 0.4 });
-    },
-    win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone({ type: "triangle", f0: f, dur: 0.22, gain: 0.22 }), i * 110)); },
-    lose() { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone({ type: "sine", f0: f, dur: 0.3, gain: 0.2 }), i * 130)); },
-    countdown() { tone({ type: "triangle", f0: 660, dur: 0.12, gain: 0.2 }); },
-    go() { tone({ type: "triangle", f0: 990, dur: 0.25, gain: 0.25 }); },
-    ui() { tone({ type: "triangle", f0: 600, f1: 800, dur: 0.05, gain: 0.1 }); },
-
-    // light ambient music loop (warm pentatonic, gentle)
-    startMusic() {
-      if (!ctx || musicTimer) return;
-      const scale = [220, 262, 294, 349, 392, 440, 523]; // A pentatonic-ish warm
-      let step = 0;
-      const playNote = () => {
-        if (muted || !ctx) return;
-        const f = U.pick(scale);
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = "sine";
-        o.frequency.value = f / (Math.random() < 0.3 ? 2 : 1);
-        g.gain.setValueAtTime(0.0001, now());
-        g.gain.exponentialRampToValueAtTime(0.06, now() + 0.1);
-        g.gain.exponentialRampToValueAtTime(0.0001, now() + 1.4);
-        o.connect(g); g.connect(musicGain);
-        o.start(); o.stop(now() + 1.5);
-        step++;
-      };
-      musicTimer = setInterval(playNote, 620);
-    },
-    stopMusic() {
-      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-    },
+    countdown() { tone(440, 0.12, "sine", 0.2); },
+    go() { tone(880, 0.3, "sine", 0.25, 1200); },
+    win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, "triangle", 0.22), i * 110)); },
+    lose() { [392, 330, 262].forEach((f, i) => setTimeout(() => tone(f, 0.3, "sawtooth", 0.18, f * 0.7), i * 140)); },
+    click() { tone(600, 0.05, "square", 0.1, 900); },
   };
 
-  global.Sfx = Audio;
+  global.Sfx = Sfx;
 })(window);

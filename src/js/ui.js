@@ -1,112 +1,88 @@
-/* ===== VACUUM REAPER — ui.js (screen flow + HUD) ===== */
+/* ===== BRAIN JUICE SURGE — ui.js ===== */
 (function (global) {
   "use strict";
 
-  const screens = {
-    title: "screenTitle",
-    modes: "screenModes",
-    diff: "screenDiff",
-    online: "screenOnline",
-    howto: "screenHow",
-    result: "screenResult",
-    pause: "screenPause",
-  };
-
-  const UI = {
-    show(name) {
-      Object.values(screens).forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.classList.add("hidden");
-      });
-      if (screens[name]) document.getElementById(screens[name]).classList.remove("hidden");
-      this.current = name;
-    },
-    hideAll() {
-      Object.values(screens).forEach((id) => document.getElementById(id).classList.add("hidden"));
-      this.current = null;
-    },
-    showGameUI(show) {
-      document.getElementById("hud").classList.toggle("hidden", !show);
-      document.getElementById("pauseBtn").classList.toggle("hidden", !show);
-      const tc = document.getElementById("touchControls");
-      tc.classList.toggle("hidden", !show);
-      if (show) {
-        // re-trigger hint animation
-        const hint = document.getElementById("tcHintP1");
-        hint.style.animation = "none"; hint.offsetHeight; hint.style.animation = "";
-      }
-    },
-
-    setNames(n1, n2) {
-      document.getElementById("hudNameP1").textContent = n1;
-      document.getElementById("hudNameP2").textContent = n2;
-    },
-
-    updateHud(players, round, wins) {
-      const p1 = players[0], p2 = players[1];
-      this._bar("hpP1", p1.hp / p1.maxHp);
-      this._bar("hpP2", p2.hp / p2.maxHp);
-      this._bar("gravP1", p1.gravity / p1.maxGravity);
-      this._bar("gravP2", p2.gravity / p2.maxGravity);
-      document.getElementById("ammoP1").textContent = "AMMO " + (p1._netOrbit != null ? p1._netOrbit : p1.orbit.length);
-      document.getElementById("ammoP2").textContent = "AMMO " + (p2._netOrbit != null ? p2._netOrbit : p2.orbit.length);
-      document.querySelector(".bar.grav").classList.toggle("ready", p1.gravity >= p1.maxGravity);
-      // combo
-      const ct = document.getElementById("comboTag");
-      const showP = p1.combo > 1 ? p1 : (p2.combo > 1 ? p2 : null);
-      if (showP) { ct.textContent = showP.combo + " COMBO!"; ct.classList.add("show"); }
-      else ct.classList.remove("show");
-      // round
-      document.getElementById("roundTag").textContent = `R${round}  ${wins[0]} - ${wins[1]}`;
-    },
-
-    _bar(id, frac) {
-      const el = document.getElementById(id);
-      if (el) el.style.transform = `scaleX(${U.clamp(frac, 0, 1)})`;
-    },
-
-    flashCombo(n) {
-      const ct = document.getElementById("comboTag");
-      ct.textContent = n + " COMBO!";
-      ct.classList.add("show");
-    },
-
-    countdown(cb) {
-      const el = document.getElementById("countdown");
-      el.classList.remove("hidden");
-      const seq = ["3", "2", "1", "GO!"];
-      let i = 0;
-      const tick = () => {
-        if (i >= seq.length) { el.classList.add("hidden"); el.innerHTML = ""; cb && cb(); return; }
-        el.innerHTML = `<span>${seq[i]}</span>`;
-        if (seq[i] === "GO!") Sfx.go(); else Sfx.countdown();
-        i++;
-        setTimeout(tick, 800);
+  class UI {
+    constructor() {
+      this.screens = {
+        title: document.getElementById("screenTitle"),
+        modes: document.getElementById("screenModes"),
+        diff: document.getElementById("screenDiff"),
+        online: document.getElementById("screenOnline"),
+        how: document.getElementById("screenHow"),
+        result: document.getElementById("screenResult"),
+        pause: document.getElementById("screenPause"),
       };
-      tick();
-    },
+      this.hud = document.getElementById("hud");
+      this.touch = document.getElementById("touchControls");
+      this.pauseBtn = document.getElementById("pauseBtn");
+      this.countdown = document.getElementById("countdown");
 
-    showResult(youWin, wins, mode) {
-      const t = document.getElementById("resultTitle");
-      const stats = document.getElementById("resultStats");
-      if (mode === "local" || mode === "online") {
-        t.textContent = (youWin ? "P1" : "P2") + " WIN";
-        t.classList.remove("lose");
+      this.el = {
+        p1hp: document.getElementById("p1hp"),
+        p2hp: document.getElementById("p2hp"),
+        p1od: document.getElementById("p1od"),
+        p2od: document.getElementById("p2od"),
+        p1name: document.getElementById("p1name"),
+        p2name: document.getElementById("p2name"),
+        combo: document.getElementById("comboDisp"),
+        timer: document.getElementById("gameTimer"),
+      };
+    }
+
+    show(name) {
+      for (const k in this.screens) this.screens[k].classList.add("hidden");
+      if (this.screens[name]) this.screens[name].classList.remove("hidden");
+    }
+
+    hideAll() { for (const k in this.screens) this.screens[k].classList.add("hidden"); }
+
+    showGameUI(on) {
+      this.hud.classList.toggle("hidden", !on);
+      this.touch.classList.toggle("hidden", !on);
+      this.pauseBtn.classList.toggle("hidden", !on);
+    }
+
+    setNames(p1, p2) {
+      this.el.p1name.textContent = p1;
+      this.el.p2name.textContent = p2;
+    }
+
+    updateHud(d) {
+      this.el.p1hp.style.width = (d.p1hp * 100) + "%";
+      this.el.p2hp.style.width = (d.p2hp * 100) + "%";
+      this.el.p1od.style.width = (d.p1od * 100) + "%";
+      this.el.p2od.style.width = (d.p2od * 100) + "%";
+      const m = Math.floor(d.time / 60), s = Math.floor(d.time % 60);
+      this.el.timer.textContent = `${m}:${s.toString().padStart(2, "0")}`;
+      if (d.combo > 1) {
+        this.el.combo.textContent = "x" + d.combo;
+        this.el.combo.style.transform = "scale(" + (1 + Math.min(d.combo, 12) * 0.04) + ")";
       } else {
-        t.textContent = youWin ? "YOU WIN" : "DEFEAT";
-        t.classList.toggle("lose", !youWin);
+        this.el.combo.textContent = "";
       }
-      stats.innerHTML = `
-        <div><b>${wins[0]}</b>P1 ラウンド</div>
-        <div><b>${wins[1]}</b>P2 ラウンド</div>`;
-      this.show("result");
-    },
+    }
 
-    roundBanner(round) {
-      const tag = document.getElementById("roundTag");
-      tag.textContent = `ROUND ${round}`;
-    },
-  };
+    async runCountdown() {
+      this.countdown.classList.remove("hidden");
+      const seq = ["3", "2", "1", "GO!"];
+      for (const s of seq) {
+        this.countdown.innerHTML = `<span>${s}</span>`;
+        if (s === "GO!") { if (global.Sfx) Sfx.go(); } else { if (global.Sfx) Sfx.countdown(); }
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      this.countdown.classList.add("hidden");
+    }
+
+    showResult(win, stats) {
+      const t = document.getElementById("resultTitle");
+      t.textContent = win ? "WIN!" : "LOSE";
+      t.className = "result-title " + (win ? "win" : "lose");
+      document.getElementById("resultStats").innerHTML = stats || "";
+      this.show("result");
+      if (global.Sfx) win ? Sfx.win() : Sfx.lose();
+    }
+  }
 
   global.UI = UI;
 })(window);
