@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#2b2230" />
+<title>VACUUM REAPER — 吸い込みアクション</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b2230'/%3E%3Cg fill='none' stroke='%23e8855b' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M32 32 q14 -2 16 12'/%3E%3Cpath d='M32 32 q-2 -14 -16 -8'/%3E%3Cpath d='M32 32 q-12 6 -6 18'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='6' fill='%23f0b15a'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Outfit:wght@600;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="src/css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ===== Game Canvas ===== -->
+    <canvas id="game"></canvas>
+
+    <!-- ===== Top HUD ===== -->
+    <div id="hud" class="hidden">
+      <div class="hud-side hud-left">
+        <div class="hud-name" id="hudNameP1">YOU</div>
+        <div class="bar hp"><span class="bar-fill" id="hpP1"></span><b class="bar-label">HP</b></div>
+        <div class="bar grav"><span class="bar-fill" id="gravP1"></span><b class="bar-label">GRAVITY</b></div>
+        <div class="ammo" id="ammoP1">AMMO 0</div>
+      </div>
+      <div class="hud-center">
+        <div id="comboTag" class="combo-tag"></div>
+        <div id="roundTag" class="round-tag"></div>
+      </div>
+      <div class="hud-side hud-right">
+        <div class="hud-name" id="hudNameP2">ENEMY</div>
+        <div class="bar hp"><span class="bar-fill" id="hpP2"></span><b class="bar-label">HP</b></div>
+        <div class="bar grav"><span class="bar-fill" id="gravP2"></span><b class="bar-label">GRAVITY</b></div>
+        <div class="ammo" id="ammoP2">AMMO 0</div>
+      </div>
+    </div>
+
+    <!-- ===== Touch hint rings (rendered on canvas, this is fallback control buttons) ===== -->
+    <div id="touchControls" class="hidden">
+      <div class="tc-hint" id="tcHintP1">長押しで吸い込み・離してスワイプ射出</div>
+    </div>
+
+    <!-- ===== Title Screen ===== -->
+    <div id="screenTitle" class="screen">
+      <div class="title-art">
+        <div class="logo">
+          <span class="logo-vac">VACUUM</span>
+          <span class="logo-reaper">REAPER</span>
+        </div>
+        <p class="tagline">吸い込んで、撃ち放て。— 脳汁アクション対戦 —</p>
+      </div>
+      <div class="menu">
+        <button class="btn primary" data-go="modes">▶ ゲームスタート</button>
+        <button class="btn ghost" data-go="howto">遊び方</button>
+      </div>
+      <div class="credit">2D Vacuum Action · GitHub Pages Ready</div>
+    </div>
+
+    <!-- ===== Mode Select ===== -->
+    <div id="screenModes" class="screen hidden">
+      <h2 class="screen-h">モード選択</h2>
+      <div class="mode-grid">
+        <button class="mode-card" data-mode="ai">
+          <div class="mc-ico">🤖</div>
+          <div class="mc-title">VS AI</div>
+          <div class="mc-desc">学習風AIと一人で対戦。腕試しに最適。</div>
+        </button>
+        <button class="mode-card" data-mode="local">
+          <div class="mc-ico">🎮</div>
+          <div class="mc-title">2人対戦（同じ端末）</div>
+          <div class="mc-desc">画面を左右に分けて友達とローカル対戦。</div>
+        </button>
+        <button class="mode-card" data-mode="online">
+          <div class="mc-ico">🌐</div>
+          <div class="mc-title">オンライン対戦</div>
+          <div class="mc-desc">合言葉で繋ぐP2P対戦。離れた友達と。</div>
+        </button>
+        <button class="mode-card" data-mode="solo">
+          <div class="mc-ico">🎯</div>
+          <div class="mc-title">練習（一人）</div>
+          <div class="mc-desc">的を吸い込んで撃つ感触チェック。</div>
+        </button>
+      </div>
+      <button class="btn ghost back" data-go="title">← 戻る</button>
+    </div>
+
+    <!-- ===== Difficulty (AI) ===== -->
+    <div id="screenDiff" class="screen hidden">
+      <h2 class="screen-h">AIの強さ</h2>
+      <div class="diff-grid">
+        <button class="btn diff" data-diff="easy">やさしい</button>
+        <button class="btn diff" data-diff="normal">ふつう</button>
+        <button class="btn diff" data-diff="hard">むずかしい</button>
+        <button class="btn diff" data-diff="reaper">REAPER</button>
+      </div>
+      <button class="btn ghost back" data-go="modes">← 戻る</button>
+    </div>
+
+    <!-- ===== Online lobby ===== -->
+    <div id="screenOnline" class="screen hidden">
+      <h2 class="screen-h">オンライン対戦</h2>
+      <div class="online-box">
+        <div class="ob-row">
+          <button class="btn primary" id="btnHost">部屋を作る（ホスト）</button>
+          <button class="btn primary" id="btnJoin">部屋に入る（ゲスト）</button>
+        </div>
+        <div class="ob-code-area hidden" id="hostArea">
+          <p>この合言葉を友達に伝えてね</p>
+          <div class="room-code" id="roomCode">----</div>
+          <p class="ob-status" id="hostStatus">相手の接続を待っています…</p>
+        </div>
+        <div class="ob-code-area hidden" id="joinArea">
+          <p>友達からの合言葉を入力</p>
+          <input id="joinInput" class="room-input" maxlength="6" placeholder="ABC123" />
+          <button class="btn primary" id="btnConnect">接続する</button>
+          <p class="ob-status" id="joinStatus"></p>
+        </div>
+      </div>
+      <button class="btn ghost back" data-go="modes">← 戻る</button>
+    </div>
+
+    <!-- ===== How to ===== -->
+    <div id="screenHow" class="screen hidden">
+      <h2 class="screen-h">遊び方</h2>
+      <div class="howto">
+        <div class="how-item"><b>長押し / 押しっぱなし</b><span>周りのオブジェクトを吸い込み、機体の周りで回転させてシールドにする。吸うほど移動は重くなる。</span></div>
+        <div class="how-item"><b>離す瞬間にスワイプ</b><span>溜めた弾をその方向へ一斉射出！数が多いほど爽快。</span></div>
+        <div class="how-item"><b>素早いタップ</b><span>弾を1発だけ高速で飛ばす牽制バースト。</span></div>
+        <div class="how-item"><b>三層構造</b><span>🪨デブリ=弾薬／💎コア=属性弾（炎・氷・雷）／😵弱った敵=人間爆弾。</span></div>
+        <div class="how-item"><b>コンボ</b><span>壁で跳ね返った自分の弾を吸い直すと強化弾に。連鎖で大ダメージ。</span></div>
+        <div class="how-item"><b>ブラックアウト</b><span>被弾で溜まる重力ゲージが満タンで発動。画面の全てを引き寄せ超巨大弾を放つ逆転技。</span></div>
+        <div class="how-item"><b>PC操作</b><span>WASD/矢印=移動、マウス長押し=吸い込み、離す=射出、右クリック=ブラックアウト。</span></div>
+      </div>
+      <button class="btn ghost back" data-go="title">← 戻る</button>
+    </div>
+
+    <!-- ===== Result ===== -->
+    <div id="screenResult" class="screen hidden">
+      <h2 class="result-title" id="resultTitle">WIN</h2>
+      <div class="result-stats" id="resultStats"></div>
+      <div class="menu">
+        <button class="btn primary" id="btnRematch">もう一回</button>
+        <button class="btn ghost" data-go="modes">モード選択へ</button>
+      </div>
+    </div>
+
+    <!-- ===== Pause ===== -->
+    <button id="pauseBtn" class="pause-btn hidden">⏸</button>
+    <div id="screenPause" class="screen overlay hidden">
+      <h2 class="screen-h">PAUSE</h2>
+      <div class="menu">
+        <button class="btn primary" id="btnResume">再開</button>
+        <button class="btn ghost" id="btnQuit">やめる</button>
+        <button class="btn ghost" id="btnMute">サウンド: ON</button>
+      </div>
+    </div>
+
+    <!-- Countdown -->
+    <div id="countdown" class="countdown hidden"></div>
+  </div>
+
+  <!-- PeerJS for online (loaded lazily, game works fully offline without it) -->
+  <script>window.__PEERJS_SRC = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";</script>
+
+  <script src="src/js/utils.js"></script>
+  <script src="src/js/audio.js"></script>
+  <script src="src/js/entities.js"></script>
+  <script src="src/js/ai.js"></script>
+  <script src="src/js/net.js"></script>
+  <script src="src/js/game.js"></script>
+  <script src="src/js/ui.js"></script>
+  <script src="src/js/main.js"></script>
+</body>
+</html>
